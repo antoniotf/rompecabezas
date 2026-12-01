@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="V15">
+<meta name="app-version" content="V16">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -117,10 +117,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <div id="message" aria-live="polite"></div>
 
 <div class="controls">
-<button id="hint" type="button">▧ Ver imagen</button>
-<button id="sound" type="button" aria-pressed="true">♫ Sonido: ON</button>
-<label class="file-label" for="photo">＋ Elegir fotografía del móvil</label>
-<input id="photo" type="file" accept="image/*">
+<button class="wide" id="hint" type="button">▧ Ver imagen</button>
 <button class="wide" id="recordsBtn" type="button">Tabla de récords</button>
 <button class="primary" id="newGame" type="button">Nueva partida</button>
 </div>
@@ -271,7 +268,6 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   const movesEl=document.getElementById('moves');
   const timeEl=document.getElementById('time');
   const messageEl=document.getElementById('message');
-  const photoInput=document.getElementById('photo');
   const preview=document.getElementById('preview');
   const previewImage=document.getElementById('previewImage');
   let state=SOLVED.slice(), moves=0, seconds=0, timer=null, started=false, finished=false, imageUrl='';
@@ -341,39 +337,10 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     if(isSolved())shuffle(silent);
     render();if(silent!==true)sfxShuffle();messageEl.textContent='¡A jugar! Desliza una ficha junto al hueco.';
   }
-  document.getElementById('sound').addEventListener('click',()=>{
-    soundEnabled=!soundEnabled;
-    const btn=document.getElementById('sound');
-    btn.textContent=soundEnabled?'♫ Sonido: ON':'♫ Sonido: OFF';
-    btn.setAttribute('aria-pressed',String(soundEnabled));
-    if(soundEnabled){sfxClick();if(musicWanted())startMusic();}else stopMusic();
-  });
       document.getElementById('newGame').addEventListener('click',newGameFromGithub);
   document.getElementById('hint').addEventListener('click',()=>{sfxClick();preview.style.display='flex'});
   document.getElementById('closePreview').addEventListener('click',()=>{sfxClick();preview.style.display='none'});
   preview.addEventListener('click',e=>{if(e.target===preview)preview.style.display='none'});
-  photoInput.addEventListener('change',()=>{
-    const file=photoInput.files&&photoInput.files[0];if(!file)return;
-    if(!file.type.startsWith('image/')){messageEl.textContent='Selecciona un archivo de imagen.';return}
-    const reader=new FileReader();
-    reader.onload=()=>{
-      const img=new Image();
-      img.onload=()=>{
-        // Recorte central 3:4 para que las 12 fichas resulten cuadradas.
-        const targetRatio=COLS/ROWS, sourceRatio=img.width/img.height;
-        let sx=0,sy=0,sw=img.width,sh=img.height;
-        if(sourceRatio>targetRatio){sw=img.height*targetRatio;sx=(img.width-sw)/2}
-        else{sh=img.width/targetRatio;sy=(img.height-sh)/2}
-        const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1200;
-        const ctx=canvas.getContext('2d');ctx.drawImage(img,sx,sy,sw,sh,0,0,900,1200);
-        imageUrl=canvas.toDataURL('image/jpeg',.9);previewImage.src=imageUrl;
-        bestImageName=file.name;shuffle();messageEl.textContent='Fotografía cargada. ¡A reconstruirla!';
-      };
-      img.onerror=()=>messageEl.textContent='No se pudo abrir esa fotografía.';
-      img.src=reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
   // ---- Fotos desde la carpeta imagenes de este repositorio de GitHub ----
   // Repositorio público: antoniotf/rompecabezas, rama main.
   const GITHUB_OWNER='antoniotf';
