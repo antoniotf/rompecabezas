@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="V16">
+<meta name="app-version" content="V17">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -100,6 +100,13 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 #recPic div{background-color:#000;background-repeat:no-repeat}
 #records .rec-ctl{margin-left:0;margin-right:0;max-width:none;width:100%}
 .start #recClose{color:#e8cf9a;border-color:#e8cf9a;min-height:54px;font-size:1em}
+#lvlBar{display:none;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 14px}
+.start #lvlBar{display:grid}
+#records #lvlBar button{flex-direction:column;min-height:48px;padding:6px 2px;font-size:.78em;line-height:1.5;color:#e8cf9a;border-color:#6b6b6b}
+#records #lvlBar button small{display:block;font-size:.85em;margin-top:2px}
+#records #lvlBar button.on{background:#ffe500;color:#000;border-color:#ffe500}
+#board.dense .tile{border-radius:5px}
+#board.dense .tile .number{font-size:.58rem;padding:0 3px;right:3px;bottom:2px;border-radius:4px}
 </style>
 </head>
 <body>
@@ -127,6 +134,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <div id="records" role="dialog" aria-modal="true" aria-label="Tabla de récords">
 <div class="panel">
 <div id="recPicWrap"><div id="recPic" aria-hidden="true"></div></div>
+<div id="lvlBar"><button type="button" data-l="1"><span>FÁCIL</span><small>3×4</small></button><button type="button" data-l="2"><span>INTERMEDIO</span><small>4×5</small></button><button type="button" data-l="3"><span>DIFÍCIL</span><small>5×6</small></button></div>
 <div class="rec-hi"><span>MEJOR TIEMPO</span><b id="recHi">--:--</b></div>
 <h2 id="recTitle">LOS 5 MEJORES</h2>
 <div id="nickEdit">
@@ -263,7 +271,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   function sfxWin() { [523,659,784,1047].forEach((f,i)=>beep(f,.13,'square',.045,i*.12)); }
   function sfxClick() { beep(880,.045,'square',.025); }
 
-  const COLS=3, ROWS=4, SIZE=12, SOLVED=Array.from({length:SIZE},(_,i)=>(i+1)%SIZE);
+  let COLS=3, ROWS=4, SIZE=12, SOLVED=Array.from({length:SIZE},(_,i)=>(i+1)%SIZE);
   const boardEl=document.getElementById('board');
   const movesEl=document.getElementById('moves');
   const timeEl=document.getElementById('time');
@@ -326,7 +334,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     preview.style.display='none';
     let previous=-1;
     // Mezcla mediante movimientos legales desde la solución: siempre es resoluble.
-    for(let i=0;i<140;i++){
+    for(let i=0;i<SIZE*12;i++){
       const empty=state.indexOf(0);
       let options=neighbors(empty).filter(n=>n!==previous);
       if(!options.length)options=neighbors(empty);
@@ -337,7 +345,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     if(isSolved())shuffle(silent);
     render();if(silent!==true)sfxShuffle();messageEl.textContent='¡A jugar! Desliza una ficha junto al hueco.';
   }
-      document.getElementById('newGame').addEventListener('click',newGameFromGithub);
+      document.getElementById('newGame').addEventListener('click',()=>{sfxClick();prepareNextGame();openStart()});
   document.getElementById('hint').addEventListener('click',()=>{sfxClick();preview.style.display='flex'});
   document.getElementById('closePreview').addEventListener('click',()=>{sfxClick();preview.style.display='none'});
   preview.addEventListener('click',e=>{if(e.target===preview)preview.style.display='none'});
@@ -463,16 +471,49 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   const recCloseBtn=document.getElementById('recClose');
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
+  // ---- Niveles: columnas x filas ----
+  const LEVELS=[{name:'FÁCIL',c:3,r:4},{name:'INTERMEDIO',c:4,r:5},{name:'DIFÍCIL',c:5,r:6}];
+  const LEVEL_KEY='rompecabezas_nivel';
+  let level=1;
+  try{const l=parseInt(localStorage.getItem(LEVEL_KEY),10);if(l>=1&&l<=LEVELS.length)level=l}catch(e){}
+  function applyLevel(n){
+    const L=LEVELS[n-1];level=n;
+    COLS=L.c;ROWS=L.r;SIZE=COLS*ROWS;
+    SOLVED=Array.from({length:SIZE},(_,i)=>(i+1)%SIZE);
+    state=SOLVED.slice();
+    boardEl.style.gridTemplateColumns=`repeat(${COLS},1fr)`;
+    boardEl.style.gridTemplateRows=`repeat(${ROWS},1fr)`;
+    boardEl.classList.toggle('dense',n>1);
+    try{localStorage.setItem(LEVEL_KEY,String(n))}catch(e){}
+  }
+  function updateLevelBar(){
+    document.querySelectorAll('#lvlBar button').forEach(b=>{
+      const on=Number(b.dataset.l)===level;
+      b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+    });
+  }
+  // Cambio de nivel (solo en la pantalla de inicio): nueva mezcla con el tamaño elegido y su propia tabla.
+  function selectLevel(n){
+    if(!startMode||n===level)return;
+    sfxClick();
+    applyLevel(n);
+    shuffle(true);
+    updateLevelBar();
+    recBody.textContent='';recStatus.textContent='';
+    loadTable();
+  }
+  applyLevel(level);
+
   function cleanNick(s){return String(s||'').replace(/[\u0000-\u001f\u007f<>]/g,'').trim().replace(/\s+/g,' ')}
   function fmtRecTime(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 
-  async function postRecord(nick,t,m){
+  async function postRecord(nick,t,m,lv){
     const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),8000);
     try{
       const r=await fetch(API_URL+'/records',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({nickname:nick,time_seconds:t,moves:m}),
+        body:JSON.stringify({nickname:nick,time_seconds:t,moves:m,level:lv}),
         signal:ctl.signal
       });
       if(r.ok)return 'ok';
@@ -481,20 +522,23 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     }catch(e){return 'retry'}
     finally{clearTimeout(to)}
   }
-  async function fetchTop(){
+  async function fetchTop(lv){
     // Si la conexión con la clasificación se cuelga (p. ej. bloqueo de red), se corta a los 6 s para no dejar el juego esperando.
     const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),6000);
     try{
-      const r=await fetch(API_URL+'/records',{cache:'no-store',signal:ctl.signal});
+      const r=await fetch(API_URL+'/records?level='+lv,{cache:'no-store',signal:ctl.signal});
       if(!r.ok)throw new Error('HTTP '+r.status);
       const data=await r.json();
       return (data.records||[]).slice(0,TOP_N);    // máximo 5, también en el juego
     }finally{clearTimeout(to)}
   }
   async function loadTable(){
+    const lv=level;
+    document.getElementById('recTitle').textContent='LOS 5 MEJORES · '+LEVELS[lv-1].name;
     recStatus.textContent='Cargando…';
     try{
-      const rows=await fetchTop();
+      const rows=await fetchTop(lv);
+      if(lv!==level)return;            // el jugador cambió de nivel mientras cargaba
       recBody.textContent='';
       rows.forEach((rec,i)=>{
         const tr=document.createElement('tr');
@@ -507,6 +551,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
       recStatus.textContent=rows.length?'':'Aún no hay resultados. ¡Sé el primero!';
     }catch(e){
       console.warn('Clasificación:',e);
+      if(lv!==level)return;
       recBody.textContent='';
       recStatus.textContent='Clasificación no disponible ahora. Puede ser tu conexión o un bloqueo de red. El juego sigue funcionando.';
     }
@@ -514,10 +559,10 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 
   // ---- Petición del nombre (solo si la partida entra en el top 5) ----
   let entry=null;
-  function askName(t,m){
+  function askName(t,m,lv){
     return new Promise(resolve=>{
-      entry={t,m,resolve,busy:false};
-      document.getElementById('entryRes').textContent=fmtRecTime(t)+' · '+m+' MOV.';
+      entry={t,m,lv,resolve,busy:false};
+      document.getElementById('entryRes').textContent=LEVELS[lv-1].name+' · '+fmtRecTime(t)+' · '+m+' MOV.';
       nickInput.value='';nickHint.textContent='';nickSave.disabled=false;
       nickEdit.style.display='block';panelEl.classList.add('editing');
       recEl.style.display='flex';
@@ -535,7 +580,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     const n=cleanNick(nickInput.value);
     if(n.length<2||n.length>20){nickHint.textContent='Escribe entre 2 y 20 caracteres.';return}
     entry.busy=true;nickSave.disabled=true;nickHint.textContent='Enviando…';
-    const res=await postRecord(n,entry.t,entry.m);
+    const res=await postRecord(n,entry.t,entry.m,entry.lv);
     if(!entry)return;
     if(res==='ok'){endEntry('ok');return}
     if(res==='rejected'){nickHint.textContent='El servidor no aceptó este resultado.';setTimeout(()=>endEntry('rejected'),1800);return}
@@ -548,6 +593,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   function renderStartPreview(){
     if(!startMode)return;
     picEl.textContent='';
+    picEl.style.gridTemplateColumns=`repeat(${COLS},1fr)`;picEl.style.gridTemplateRows=`repeat(${ROWS},1fr)`;
     state.forEach(v=>{
       const d=document.createElement('div');
       if(v!==0){
@@ -563,7 +609,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
     startMode=true;panelEl.classList.add('start');recCloseBtn.textContent='JUGAR';
     recEl.style.display='flex';
     recBody.textContent='';recStatus.textContent='';
-    renderStartPreview();loadTable();
+    updateLevelBar();renderStartPreview();loadTable();
   }
   function openRecords(){
     sfxClick();
@@ -593,23 +639,24 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   async function onWin(){
     if(flowBusy)return;
     flowBusy=true;
-    const t=seconds,m=moves;
+    const t=seconds,m=moves,lv=level;
     try{
       // El Worker rechaza tiempos menores de 5 s, así que esos no se ofrecen.
       const check=(async()=>{
         if(t<5)return false;
-        try{const rows=await fetchTop();return rows.length<TOP_N||t<rows[TOP_N-1].time_seconds}
+        try{const rows=await fetchTop(lv);return rows.length<TOP_N||t<rows[TOP_N-1].time_seconds}
         catch(e){return null}
       })();
       await sleep(2600);                 // deja ver el puzzle resuelto y oír el sonido de victoria
       const q=await check;
       if(!finished)return;               // el jugador ya empezó otra partida
-      if(q===true)await askName(t,m);
+      if(q===true)await askName(t,m,lv);
       prepareNextGame();
       openStart();
     }finally{flowBusy=false}
   }
 
+  document.querySelectorAll('#lvlBar button').forEach(b=>b.addEventListener('click',()=>selectLevel(Number(b.dataset.l))));
   document.getElementById('recordsBtn').addEventListener('click',openRecords);
   recCloseBtn.addEventListener('click',()=>{sfxClick();closeRecords()});
   nickSave.addEventListener('click',saveEntry);
